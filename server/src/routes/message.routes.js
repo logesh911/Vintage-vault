@@ -4,6 +4,26 @@ import Message from '../models/Message.js'
 import Product from '../models/Product.js'
 import { protect } from '../middleware/auth.js'
 const router=Router()
+
+router.get('/unread-count', protect, async (req, res, next) => {
+  try {
+    const conversations = await Conversation.distinct(
+      '_id',
+      { participants: req.user._id }
+    )
+
+    const count = await Message.countDocuments({
+      conversation: { $in: conversations },
+      sender: { $ne: req.user._id },
+      readAt: null
+    })
+
+    res.json({ count })
+  } catch (error) {
+    next(error)
+  }
+})
+
 router.post('/conversations',protect,async(req,res,next)=>{
   try {
     const {productId}=req.body
