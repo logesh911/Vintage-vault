@@ -31,10 +31,18 @@ export default function ProductDetail() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
-  // ====================================
-  // LOAD PRODUCT FROM MONGODB
-  // ====================================
+  // Get logged-in user safely
+  let currentUser = {}
 
+  try {
+    currentUser = JSON.parse(
+      localStorage.getItem('vv-user') || '{}'
+    )
+  } catch {
+    currentUser = {}
+  }
+
+  // LOAD PRODUCT FROM MONGODB
   useEffect(() => {
     let cancelled = false
 
@@ -73,10 +81,17 @@ export default function ProductDetail() {
     }
   }, [id])
 
-  // ====================================
-  // PRODUCT IMAGE GALLERY
-  // ====================================
+  // CHECK WHETHER PRODUCT BELONGS TO LOGGED-IN USER
+  const currentUserId = currentUser._id || currentUser.id
 
+  const sellerId =
+    product?.seller?._id || product?.seller
+
+  const isOwnProduct =
+    Boolean(currentUserId && sellerId) &&
+    String(currentUserId) === String(sellerId)
+
+  // PRODUCT IMAGE GALLERY
   const images = product
     ? (
         product.images?.length
@@ -103,11 +118,10 @@ export default function ProductDetail() {
     )
   }
 
-  // ====================================
   // ADD TO CART
-  // ====================================
-
   function handleAddToCart() {
+    if (isOwnProduct || product.status !== 'active') return
+
     addToCart({
       ...product,
       _id: product._id,
@@ -118,33 +132,28 @@ export default function ProductDetail() {
     setAdded(true)
   }
 
-  // ====================================
   // LOADING
-  // ====================================
-
   if (loading) {
     return (
       <section className="section-wrap page-section">
         <div className="product-detail-loading">
-          <div className="product-loading-spinner"/>
+          <div className="product-loading-spinner" />
           <p>Opening the vault...</p>
         </div>
       </section>
     )
   }
 
-  // ====================================
   // ERROR
-  // ====================================
-
   if (error || !product) {
     return (
       <section className="section-wrap page-section">
         <div className="empty-state">
-          <ImageIcon size={40}/>
+          <ImageIcon size={40} />
           <h2>{error || 'Object not found'}</h2>
+
           <Link to="/shop" className="button button-primary">
-            <ArrowLeft size={16}/>
+            <ArrowLeft size={16} />
             Back to collection
           </Link>
         </div>
@@ -152,20 +161,17 @@ export default function ProductDetail() {
     )
   }
 
-  // ====================================
   // PRODUCT INFORMATION
-  // ====================================
-
   const sellerName =
     typeof product.seller === 'object'
       ? product.seller?.name || 'Independent seller'
       : 'Independent seller'
 
-const location = [
-  product.location?.city,
-  product.location?.state,
-  product.location?.country
-].filter(Boolean).join(', ') || 'Location not specified';
+  const location = [
+    product.location?.city,
+    product.location?.state,
+    product.location?.country
+  ].filter(Boolean).join(', ') || 'Location not specified'
 
   const productName = product.title || product.name
 
@@ -177,15 +183,13 @@ const location = [
       {/* BACK BUTTON */}
 
       <Link to="/shop" className="back-link">
-        <ArrowLeft size={16}/>
+        <ArrowLeft size={16} />
         Back to collection
       </Link>
 
       <div className="detail-layout">
 
-        {/* ====================================
-            IMAGE GALLERY
-        ==================================== */}
+        {/* IMAGE GALLERY */}
 
         <div className="product-gallery">
 
@@ -199,7 +203,7 @@ const location = [
               />
             ) : (
               <div className="product-gallery-placeholder">
-                <ImageIcon size={55}/>
+                <ImageIcon size={55} />
                 <span>No product image available</span>
               </div>
             )}
@@ -212,7 +216,7 @@ const location = [
                   onClick={previousImage}
                   aria-label="Previous image"
                 >
-                  <ChevronLeft size={23}/>
+                  <ChevronLeft size={23} />
                 </button>
 
                 <button
@@ -221,7 +225,7 @@ const location = [
                   onClick={nextImage}
                   aria-label="Next image"
                 >
-                  <ChevronRight size={23}/>
+                  <ChevronRight size={23} />
                 </button>
               </>
             )}
@@ -234,7 +238,7 @@ const location = [
 
           </div>
 
-          {/* THUMBNAILS */}
+          {/* IMAGE THUMBNAILS */}
 
           {images.length > 1 && (
             <div className="product-gallery-thumbnails">
@@ -267,9 +271,7 @@ const location = [
 
         </div>
 
-        {/* ====================================
-            PRODUCT DETAILS
-        ==================================== */}
+        {/* PRODUCT DETAILS */}
 
         <div className="detail-copy">
 
@@ -319,7 +321,8 @@ const location = [
 
           {product.authenticityNotes && (
             <div className="product-authenticity">
-              <ShieldCheck size={19}/>
+              <ShieldCheck size={19} />
+
               <div>
                 <strong>Seller's authenticity notes</strong>
                 <p>{product.authenticityNotes}</p>
@@ -340,69 +343,84 @@ const location = [
               <small>Independent seller</small>
             </div>
 
-            <ShieldCheck className="seller-check"/>
+            <ShieldCheck className="seller-check" />
 
           </div>
 
-          {/* ACTION BUTTONS */}
+          {/* OWN PRODUCT MESSAGE */}
 
-          <div className="detail-actions">
-
-            <button
-              type="button"
-              className="button button-primary"
-              onClick={handleAddToCart}
-              disabled={product.status !== 'active'}
-            >
-              <ShoppingBag size={17}/>
-
-              {product.status !== 'active'
-                ? 'Unavailable'
-                : added
-                  ? 'Add another'
-                  : 'Add to bag'}
-            </button>
-
-            <button
-              type="button"
-              className="button button-outline"
-              onClick={() => setSaved(!saved)}
-            >
-              <Heart
-                size={17}
-                fill={saved ? 'currentColor' : 'none'}
-              />
-
-              {saved ? 'Saved' : 'Wishlist'}
-            </button>
-
-          </div>
-
-          {added && (
-            <div className="product-added-message">
-              <ShoppingBag size={16}/>
-              Product successfully added to your bag.
-
-              <Link to="/cart">
-                View bag <ArrowRight size={14}/>
-              </Link>
+          {isOwnProduct ? (
+            <div className="seller-note">
+              This is your own listing. Buyers can add this product
+              to their bag, wishlist and contact you.
+              You cannot purchase or save your own product.
             </div>
+          ) : (
+            <>
+              {/* ADD TO BAG AND WISHLIST */}
+
+              <div className="detail-actions">
+
+                <button
+                  type="button"
+                  className="button button-primary"
+                  onClick={handleAddToCart}
+                  disabled={product.status !== 'active'}
+                >
+                  <ShoppingBag size={17} />
+
+                  {product.status !== 'active'
+                    ? 'Unavailable'
+                    : added
+                      ? 'Add another'
+                      : 'Add to bag'}
+                </button>
+
+                <button
+                  type="button"
+                  className="button button-outline"
+                  onClick={() => setSaved(!saved)}
+                >
+                  <Heart
+                    size={17}
+                    fill={saved ? 'currentColor' : 'none'}
+                  />
+
+                  {saved ? 'Saved' : 'Wishlist'}
+                </button>
+
+              </div>
+
+              {/* ADDED MESSAGE */}
+
+              {added && (
+                <div className="product-added-message">
+                  <ShoppingBag size={16} />
+                  Product successfully added to your bag.
+
+                  <Link to="/cart">
+                    View bag <ArrowRight size={14} />
+                  </Link>
+                </div>
+              )}
+
+              {/* MESSAGE SELLER */}
+
+              <Link
+                to={`/messages?productId=${product._id}`}
+                className="button button-quiet"
+              >
+                <MessageCircle size={17} />
+                Message seller
+              </Link>
+
+            </>
           )}
-
-          {/* MESSAGE SELLER */}
-
-          <Link
-            to="/messages"
-            className="button button-quiet"
-          >
-            <MessageCircle size={17}/>
-            Message seller / make an offer
-          </Link>
 
           {/* LOCATION */}
 
           <p className="detail-location">
-            <MapPin size={15}/>
+            <MapPin size={15} />
             Listed in {location}
           </p>
 

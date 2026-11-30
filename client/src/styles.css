@@ -2396,3 +2396,208 @@ select:focus-visible {
 .account-user-icon {
   font-size: 16px;
 }
+
+
+
+
+/* Messaging layout */
+.messages-layout {
+  display: grid;
+  grid-template-columns: 280px 1fr;
+  min-height: 520px;
+  border: 1px solid var(--border, #ded6ca);
+  border-radius: 18px;
+  overflow: hidden;
+  background: #fffdf9;
+}
+
+.conversation-sidebar {
+  border-right: 1px solid #ded6ca;
+  padding: 20px;
+}
+
+.conversation-sidebar h3 {
+  margin: 0 0 18px;
+}
+
+.conversation-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+}
+
+.conversation-item.active {
+  background: #eee6d9;
+}
+
+.conversation-item span {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.conversation-item small,
+.conversation-header small {
+  color: #887966;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.conversation-chat {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 520px;
+}
+
+.conversation-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 22px;
+  border-bottom: 1px solid #ded6ca;
+}
+
+.conversation-header div {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.conversation-messages {
+  flex: 1;
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow-y: auto;
+  min-height: 320px;
+}
+
+.message-bubble {
+  max-width: 75%;
+  padding: 12px 15px;
+  border-radius: 14px;
+  overflow-wrap: anywhere;
+}
+
+.message-bubble p {
+  margin: 0 0 6px;
+}
+
+.message-bubble small {
+  font-size: 10px;
+  opacity: 0.7;
+}
+
+.message-bubble.mine {
+  align-self: flex-end;
+  background: #92703e;
+  color: white;
+}
+
+.message-bubble.theirs {
+  align-self: flex-start;
+  background: #eee8de;
+  color: #29231d;
+}
+
+.message-compose {
+  display: flex;
+  gap: 10px;
+  padding: 16px;
+  border-top: 1px solid #ded6ca;
+}
+
+.message-compose input {
+  flex: 1;
+  min-width: 0;
+}
+
+.messages-empty,
+.no-conversation {
+  color: #887966;
+  text-align: center;
+  padding: 25px 10px;
+}
+
+.no-conversation {
+  margin: auto;
+}
+
+.mobile-back {
+  display: none;
+  border: 0;
+  background: transparent;
+}
+
+@media (max-width: 700px) {
+  .messages-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .conversation-sidebar {
+    border-right: 0;
+    border-bottom: 1px solid #ded6ca;
+  }
+
+  .conversation-chat {
+    min-height: 450px;
+  }
+
+  .mobile-back {
+    display: block;
+  }
+}
+
+
+.messages-stat-card {
+  text-decoration: none;
+  color: inherit;
+  cursor: pointer;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.messages-stat-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 5px 18px rgba(0, 0, 0, 0.08);
+}
+
+.messages-stat-card strong {
+  font-size: 14px;
+  color: #92703e;
+}
+
+
+.messages-stat-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  text-decoration: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.messages-stat-card .stat-info {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.messages-stat-card .stat-info strong {
+  font-size: 16px;
+  color: #92703e;
+}
+
+.messages-stat-card:hover {
+  transform: translateY(-3px);
+}

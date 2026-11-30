@@ -1,4 +1,3 @@
-
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Package, MessageCircle, TrendingUp, Plus,
@@ -513,13 +512,16 @@ export default function Dashboard() {
           </div>
         </div>
 
-        <div className="dashboard-stat-card">
-          <div className="stat-icon"><MessageCircle/></div>
-          <div>
-            <span>Unread messages</span>
-            <strong>—</strong>
-          </div>
-        </div>
+       <Link to="/messages" className="dashboard-stat-card messages-stat-card">
+  <div className="stat-icon">
+    <MessageCircle />
+  </div>
+
+  <div className="stat-info">
+    <span>Unread messages</span>
+    <strong>View messages →</strong>
+  </div>
+</Link>
 
       </div>
 
