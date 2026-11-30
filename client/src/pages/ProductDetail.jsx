@@ -1,13 +1,21 @@
 
 import { useEffect, useState } from 'react'
 import { useParams, Link } from 'react-router-dom'
+
 import {
-  ArrowLeft, Heart, MapPin, MessageCircle,
-  ShieldCheck, ShoppingBag
+  ArrowLeft,
+  ArrowRight,
+  Heart,
+  MapPin,
+  MessageCircle,
+  ShieldCheck,
+  ShoppingBag,
+  ChevronLeft,
+  ChevronRight,
+  Image as ImageIcon
 } from 'lucide-react'
 
 import { useCart } from '../context/CartContext'
-import { normalizeProduct } from '../utils/product'
 import api from '../utils/api'
 
 export default function ProductDetail() {
@@ -15,10 +23,17 @@ export default function ProductDetail() {
   const { addToCart } = useCart()
 
   const [product, setProduct] = useState(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
+  const [selectedImage, setSelectedImage] = useState(0)
+
   const [saved, setSaved] = useState(false)
   const [added, setAdded] = useState(false)
+
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  // ====================================
+  // LOAD PRODUCT FROM MONGODB
+  // ====================================
 
   useEffect(() => {
     let cancelled = false
@@ -26,21 +41,28 @@ export default function ProductDetail() {
     async function loadProduct() {
       setLoading(true)
       setError('')
+      setSelectedImage(0)
+      setAdded(false)
 
       try {
         const response = await api.get(`/products/${id}`)
 
         if (!cancelled) {
-          setProduct(normalizeProduct(response.data))
+          setProduct(response.data)
         }
       } catch (err) {
+        console.error('Product loading error:', err)
+
         if (!cancelled) {
           setError(
-            err.response?.data?.message || 'Product not found.'
+            err.response?.data?.message ||
+            'Unable to load this product.'
           )
         }
       } finally {
-        if (!cancelled) setLoading(false)
+        if (!cancelled) {
+          setLoading(false)
+        }
       }
     }
 
@@ -51,99 +73,298 @@ export default function ProductDetail() {
     }
   }, [id])
 
+  // ====================================
+  // PRODUCT IMAGE GALLERY
+  // ====================================
+
+  const images = product
+    ? (
+        product.images?.length
+          ? product.images.map(image =>
+              typeof image === 'string' ? image : image.url
+            ).filter(Boolean)
+          : product.image
+            ? [product.image]
+            : []
+      )
+    : []
+
+  const currentImage = images[selectedImage]
+
+  function previousImage() {
+    setSelectedImage(current =>
+      (current - 1 + images.length) % images.length
+    )
+  }
+
+  function nextImage() {
+    setSelectedImage(current =>
+      (current + 1) % images.length
+    )
+  }
+
+  // ====================================
+  // ADD TO CART
+  // ====================================
+
+  function handleAddToCart() {
+    addToCart({
+      ...product,
+      _id: product._id,
+      name: product.title || product.name,
+      image: images[0] || ''
+    })
+
+    setAdded(true)
+  }
+
+  // ====================================
+  // LOADING
+  // ====================================
+
   if (loading) {
     return (
       <section className="section-wrap page-section">
-        <div className="empty-state">Loading product details...</div>
+        <div className="product-detail-loading">
+          <div className="product-loading-spinner"/>
+          <p>Opening the vault...</p>
+        </div>
       </section>
     )
   }
+
+  // ====================================
+  // ERROR
+  // ====================================
 
   if (error || !product) {
     return (
       <section className="section-wrap page-section">
-        <h2>{error || 'Object not found'}</h2>
-        <Link to="/shop">Back to the collection</Link>
+        <div className="empty-state">
+          <ImageIcon size={40}/>
+          <h2>{error || 'Object not found'}</h2>
+          <Link to="/shop" className="button button-primary">
+            <ArrowLeft size={16}/>
+            Back to collection
+          </Link>
+        </div>
       </section>
     )
   }
 
+  // ====================================
+  // PRODUCT INFORMATION
+  // ====================================
+
+  const sellerName =
+    typeof product.seller === 'object'
+      ? product.seller?.name || 'Independent seller'
+      : 'Independent seller'
+
+const location = [
+  product.location?.city,
+  product.location?.state,
+  product.location?.country
+].filter(Boolean).join(', ') || 'Location not specified';
+
+  const productName = product.title || product.name
+
+  const price = Number(product.price || 0)
+
   return (
-    <section className="section-wrap page-section">
+    <section className="section-wrap page-section product-detail-page">
+
+      {/* BACK BUTTON */}
 
       <Link to="/shop" className="back-link">
-        <ArrowLeft size={16}/> Back to collection
+        <ArrowLeft size={16}/>
+        Back to collection
       </Link>
 
       <div className="detail-layout">
 
-        <div className="detail-image">
-          <img src={product.image} alt={product.name}/>
-          {product.tag && (
-            <span className="product-tag">{product.tag}</span>
+        {/* ====================================
+            IMAGE GALLERY
+        ==================================== */}
+
+        <div className="product-gallery">
+
+          <div className="product-gallery-main">
+
+            {currentImage ? (
+              <img
+                key={currentImage}
+                src={currentImage}
+                alt={productName}
+              />
+            ) : (
+              <div className="product-gallery-placeholder">
+                <ImageIcon size={55}/>
+                <span>No product image available</span>
+              </div>
+            )}
+
+            {images.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  className="gallery-arrow gallery-previous"
+                  onClick={previousImage}
+                  aria-label="Previous image"
+                >
+                  <ChevronLeft size={23}/>
+                </button>
+
+                <button
+                  type="button"
+                  className="gallery-arrow gallery-next"
+                  onClick={nextImage}
+                  aria-label="Next image"
+                >
+                  <ChevronRight size={23}/>
+                </button>
+              </>
+            )}
+
+            <span className="gallery-image-counter">
+              {images.length
+                ? `${selectedImage + 1} / ${images.length}`
+                : '0 / 0'}
+            </span>
+
+          </div>
+
+          {/* THUMBNAILS */}
+
+          {images.length > 1 && (
+            <div className="product-gallery-thumbnails">
+
+              {images.map((image, index) => (
+                <button
+                  type="button"
+                  key={`${image}-${index}`}
+                  className={
+                    selectedImage === index
+                      ? 'gallery-thumbnail active'
+                      : 'gallery-thumbnail'
+                  }
+                  onClick={() => setSelectedImage(index)}
+                  aria-label={`View product image ${index + 1}`}
+                >
+                  <img
+                    src={image}
+                    alt={`${productName} view ${index + 1}`}
+                  />
+
+                  {index === 0 && (
+                    <span>Main</span>
+                  )}
+                </button>
+              ))}
+
+            </div>
           )}
+
         </div>
+
+        {/* ====================================
+            PRODUCT DETAILS
+        ==================================== */}
 
         <div className="detail-copy">
 
           <div className="eyebrow">
-            {product.category} · {product.year}
+            {product.category}
+            {' · '}
+            {product.year || 'Vintage collection'}
           </div>
 
-          <h1>{product.name}</h1>
+          <h1>{productName}</h1>
 
           <div className="detail-price">
-            ₹{product.price.toLocaleString('en-IN')}
+            ₹{price.toLocaleString('en-IN')}
           </div>
 
           <p className="detail-description">
             {product.description}
           </p>
 
+          {/* SPECIFICATIONS */}
+
           <div className="spec-list">
+
             <div>
               <span>Condition</span>
-              <b>{product.condition}</b>
+              <b>{product.condition || 'Not specified'}</b>
             </div>
 
             <div>
-              <span>Era / year</span>
-              <b>{product.year}</b>
+              <span>Year</span>
+              <b>{product.year || 'Unknown'}</b>
+            </div>
+
+            <div>
+              <span>Brand</span>
+              <b>{product.brand || 'Not specified'}</b>
             </div>
 
             <div>
               <span>Location</span>
-              <b>{product.location}</b>
+              <b>{location}</b>
             </div>
+
           </div>
 
+          {/* AUTHENTICITY */}
+
+          {product.authenticityNotes && (
+            <div className="product-authenticity">
+              <ShieldCheck size={19}/>
+              <div>
+                <strong>Seller's authenticity notes</strong>
+                <p>{product.authenticityNotes}</p>
+              </div>
+            </div>
+          )}
+
+          {/* SELLER DETAILS */}
+
           <div className="seller-card">
+
             <div className="seller-avatar">
-              {product.seller.slice(0, 1)}
+              {sellerName.slice(0, 1).toUpperCase()}
             </div>
 
             <div>
-              <b>{product.seller}</b>
-              <small>Collector & independent seller</small>
+              <b>{sellerName}</b>
+              <small>Independent seller</small>
             </div>
 
             <ShieldCheck className="seller-check"/>
+
           </div>
+
+          {/* ACTION BUTTONS */}
 
           <div className="detail-actions">
 
             <button
+              type="button"
               className="button button-primary"
-              onClick={() => {
-                addToCart(product)
-                setAdded(true)
-              }}
+              onClick={handleAddToCart}
+              disabled={product.status !== 'active'}
             >
               <ShoppingBag size={17}/>
-              {added ? 'Add another' : 'Add to bag'}
+
+              {product.status !== 'active'
+                ? 'Unavailable'
+                : added
+                  ? 'Add another'
+                  : 'Add to bag'}
             </button>
 
             <button
+              type="button"
               className="button button-outline"
               onClick={() => setSaved(!saved)}
             >
@@ -151,27 +372,44 @@ export default function ProductDetail() {
                 size={17}
                 fill={saved ? 'currentColor' : 'none'}
               />
+
               {saved ? 'Saved' : 'Wishlist'}
             </button>
 
           </div>
 
-          <p className="small-muted">
-            {added ? 'Product successfully added to your bag.' : ''}
-          </p>
+          {added && (
+            <div className="product-added-message">
+              <ShoppingBag size={16}/>
+              Product successfully added to your bag.
 
-          <Link to="/messages" className="button button-quiet">
+              <Link to="/cart">
+                View bag <ArrowRight size={14}/>
+              </Link>
+            </div>
+          )}
+
+          {/* MESSAGE SELLER */}
+
+          <Link
+            to="/messages"
+            className="button button-quiet"
+          >
             <MessageCircle size={17}/>
             Message seller / make an offer
           </Link>
 
+          {/* LOCATION */}
+
           <p className="detail-location">
-            <MapPin size={15}/> Listed in {product.location}
+            <MapPin size={15}/>
+            Listed in {location}
           </p>
 
           <div className="seller-note">
             Have a question about condition, provenance or delivery?
-            Contact the seller before placing an order.
+            Contact the seller before placing an order. Vintage age
+            and authenticity details should be verified with the seller.
           </div>
 
         </div>

@@ -1,102 +1,151 @@
 
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Package, ShoppingBag, IndianRupee, MessageCircle,
-  Plus, Pencil, Trash2, X, Upload, Search,
-  RefreshCw, Eye, Clock, CheckCircle2, Truck
+  Package, MessageCircle, TrendingUp, Plus,
+  Search, RefreshCw, Pencil, Trash2, X,
+  Upload, ShoppingBag, CalendarDays, IndianRupee,
+  Eye, ImagePlus, CheckCircle2, AlertCircle
 } from 'lucide-react'
+
+import { Link } from 'react-router-dom'
 import api from '../utils/api'
-
-const categories = [
-  'Cameras', 'Watches', 'Music', 'Home & Decor',
-  'Art & Antiques', 'Electronics', 'Fashion', 'Collectibles', 'Other'
-]
-
-const conditions = ['New', 'Excellent', 'Very good', 'Good', 'Fair', 'For parts']
 
 const emptyForm = {
   title: '',
   category: 'Cameras',
   price: '',
   description: '',
-  condition: 'Excellent',
+  condition: 'Good',
   year: '',
-  brand: ''
+  brand: '',
+  authenticityNotes: '',
+  city: '',
+  state: ''
 }
+
+const categories = [
+  'Cameras',
+  'Watches',
+  'Music',
+  'Home & Decor',
+  'Art & Antiques',
+  'Electronics',
+  'Furniture',
+  'Collectibles',
+  'Other'
+]
+
+const conditions = [
+  'New',
+  'Excellent',
+  'Very good',
+  'Good',
+  'Fair',
+  'For parts'
+]
 
 const money = value =>
   `₹${Number(value || 0).toLocaleString('en-IN')}`
 
-const imageOf = product =>
-  product.images?.[0]?.url || product.image || ''
+const formatDate = date =>
+  new Date(date).toLocaleDateString('en-IN', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric'
+  })
 
 export default function Dashboard() {
   const user = JSON.parse(localStorage.getItem('vv-user') || 'null')
+
   const fileRef = useRef(null)
 
+  const [activeTab, setActiveTab] = useState('listings')
   const [products, setProducts] = useState([])
   const [orders, setOrders] = useState([])
-  const [unread, setUnread] = useState(0)
+
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
-  const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
-  const [search, setSearch] = useState('')
-  const [activeTab, setActiveTab] = useState('listings')
+  const [isDragging, setIsDragging] = useState(false)
 
   const [modalOpen, setModalOpen] = useState(false)
   const [editingId, setEditingId] = useState(null)
-  const [form, setForm] = useState(emptyForm)
-  const [imageFile, setImageFile] = useState(null)
-  const [imagePreview, setImagePreview] = useState('')
 
-  async function loadDashboard() {
+  const [form, setForm] = useState(emptyForm)
+  const [imageItems, setImageItems] = useState([])
+
+  const [search, setSearch] = useState('')
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+
+  const [deletingId, setDeletingId] = useState(null)
+
+  // ====================================
+  // LOAD SELLER DATA
+  // ====================================
+
+  const loadDashboard = useCallback(async () => {
     setLoading(true)
     setError('')
 
     try {
-      const [productResponse, orderResponse, messageResponse] =
-        await Promise.all([
-          api.get('/products/mine'),
-          api.get('/orders/seller'),
-          api.get('/messages/unread-count')
-        ])
+      const [productResponse, orderResponse] = await Promise.all([
+        api.get('/products/mine'),
+        api.get('/orders/seller')
+      ])
 
-      setProducts(productResponse.data)
-      setOrders(orderResponse.data)
-      setUnread(messageResponse.data.count)
+      setProducts(
+        Array.isArray(productResponse.data)
+          ? productResponse.data
+          : productResponse.data.items || []
+      )
+
+      setOrders(
+        Array.isArray(orderResponse.data)
+          ? orderResponse.data
+          : orderResponse.data.orders || []
+      )
+
     } catch (err) {
+      console.error('Dashboard loading error:', err)
+
       setError(
         err.response?.data?.message ||
-        'Unable to load dashboard. Please sign in again and check your API server.'
+        'Unable to load seller dashboard.'
       )
     } finally {
       setLoading(false)
     }
-  }
+  }, [])
 
   useEffect(() => {
     loadDashboard()
-  }, [])
+  }, [loadDashboard])
 
-  const activeProducts = products.filter(p => p.status === 'active')
+  // ====================================
+  // DASHBOARD STATISTICS
+  // ====================================
 
-  const monthOrders = useMemo(() => {
+  const activeListings = products.filter(
+    product => product.status === 'active'
+  ).length
+
+  const salesThisMonth = useMemo(() => {
     const now = new Date()
-    return orders.filter(order => {
-      const date = new Date(order.createdAt)
-      return date.getMonth() === now.getMonth() &&
-        date.getFullYear() === now.getFullYear() &&
-        order.status !== 'cancelled'
-    })
-  }, [orders])
 
-  const monthlySales = monthOrders.reduce(
-    (sum, order) => sum + order.items.reduce(
-      (itemSum, item) => itemSum + item.unitPrice * item.quantity, 0
-    ), 0
-  )
+    return orders
+      .filter(order => {
+        const date = new Date(order.createdAt)
+
+        return (
+          date.getMonth() === now.getMonth() &&
+          date.getFullYear() === now.getFullYear() &&
+          order.status !== 'cancelled'
+        )
+      })
+      .reduce((total, order) => {
+        return total + Number(order.total || 0)
+      }, 0)
+  }, [orders])
 
   const filteredProducts = products.filter(product =>
     `${product.title} ${product.category}`
@@ -104,80 +153,212 @@ export default function Dashboard() {
       .includes(search.toLowerCase())
   )
 
-  function openAddForm() {
-    setEditingId(null)
-    setForm(emptyForm)
-    setImageFile(null)
-    setImagePreview('')
+  // ====================================
+  // IMAGE MANAGEMENT
+  // ====================================
+
+  function clearImagePreviews() {
+    imageItems.forEach(item => {
+      if (item.file) {
+        URL.revokeObjectURL(item.url)
+      }
+    })
+  }
+
+  function handleImageFiles(files) {
+    const selectedFiles = Array.from(files || [])
+
+    if (!selectedFiles.length) return
+
+    const validFiles = []
+
+    for (const file of selectedFiles) {
+      if (
+        !['image/jpeg', 'image/png', 'image/webp'].includes(file.type)
+      ) {
+        setError('Only JPG, PNG and WEBP images are allowed.')
+        return
+      }
+
+      if (file.size > 5 * 1024 * 1024) {
+        setError('Each image must be below 5 MB.')
+        return
+      }
+
+      validFiles.push(file)
+    }
+
+    if (imageItems.length + validFiles.length > 3) {
+      setError('You can upload a maximum of 3 images per product.')
+      return
+    }
+
+    const newItems = validFiles.map(file => ({
+      file,
+      url: URL.createObjectURL(file)
+    }))
+
+    setImageItems(current => [...current, ...newItems])
     setError('')
+  }
+
+  function selectImages(e) {
+    handleImageFiles(e.target.files)
+    e.target.value = ''
+  }
+
+  function handleDragOver(e) {
+    e.preventDefault()
+    setIsDragging(true)
+  }
+
+  function handleDragLeave(e) {
+    e.preventDefault()
+    setIsDragging(false)
+  }
+
+  function handleDrop(e) {
+    e.preventDefault()
+    setIsDragging(false)
+    handleImageFiles(e.dataTransfer.files)
+  }
+
+  function removeImage(index) {
+    setImageItems(current => {
+      const selected = current[index]
+
+      if (selected?.file) {
+        URL.revokeObjectURL(selected.url)
+      }
+
+      return current.filter((_, i) => i !== index)
+    })
+  }
+
+  // ====================================
+  // ADD PRODUCT
+  // ====================================
+
+  function openAddForm() {
+    clearImagePreviews()
+
+    setEditingId(null)
+    setForm({ ...emptyForm })
+    setImageItems([])
+    setError('')
+    setNotice('')
     setModalOpen(true)
   }
+
+  // ====================================
+  // EDIT PRODUCT
+  // ====================================
 
   function openEditForm(product) {
+    clearImagePreviews()
+
     setEditingId(product._id)
+
     setForm({
-      title: product.title,
-      category: product.category,
-      price: product.price,
-      description: product.description,
-      condition: product.condition,
+      title: product.title || '',
+      category: product.category || 'Cameras',
+      price: product.price || '',
+      description: product.description || '',
+      condition: product.condition || 'Good',
       year: product.year || '',
-      brand: product.brand || ''
+      brand: product.brand || '',
+      authenticityNotes: product.authenticityNotes || '',
+      city: product.location?.city || '',
+      state: product.location?.state || ''
     })
-    setImageFile(null)
-    setImagePreview(imageOf(product))
+
+    setImageItems(
+      (product.images || []).map(image => ({
+        url: image.url,
+        file: null
+      }))
+    )
+
     setError('')
+    setNotice('')
     setModalOpen(true)
   }
 
-  function selectImage(e) {
-    const file = e.target.files?.[0]
-    if (!file) return
-
-    if (!file.type.startsWith('image/')) {
-      setError('Please select a valid image file.')
-      return
-    }
-
-    if (file.size > 5 * 1024 * 1024) {
-      setError('Image size must be below 5 MB.')
-      return
-    }
-
-    setImageFile(file)
-    setImagePreview(URL.createObjectURL(file))
-    setError('')
-  }
+  // ====================================
+  // SAVE PRODUCT
+  // ====================================
 
   async function saveProduct(e) {
     e.preventDefault()
-    setSaving(true)
+
     setError('')
     setNotice('')
 
-    try {
-      let imageUrl = imagePreview
+    if (imageItems.length === 0) {
+      setError('Please upload at least one product image.')
+      return
+    }
 
-      if (imageFile) {
+    if (Number(form.price) <= 0) {
+      setError('Please enter a valid product price.')
+      return
+    }
+
+    setSaving(true)
+
+    try {
+      // Upload only newly selected images
+      const newFiles = imageItems.filter(item => item.file)
+
+      let uploadedImages = []
+
+      if (newFiles.length > 0) {
         const uploadData = new FormData()
-        uploadData.append('image', imageFile)
+
+        newFiles.forEach(item => {
+          uploadData.append('images', item.file)
+        })
 
         const uploadResponse = await api.post(
-          '/products/upload-image',
+          '/products/upload-images',
           uploadData
         )
 
-        imageUrl = uploadResponse.data.url
+        uploadedImages = uploadResponse.data.images || []
+
+        if (uploadedImages.length !== newFiles.length) {
+          throw new Error('Some images could not be uploaded.')
+        }
       }
 
-      if (!imageUrl) {
-        throw new Error('Please upload a product image.')
-      }
+      let uploadIndex = 0
+
+      const images = imageItems.map(item => {
+        if (item.file) {
+          return uploadedImages[uploadIndex++]
+        }
+
+        return {
+          url: item.url,
+          publicId: ''
+        }
+      })
 
       const payload = {
-        ...form,
+        title: form.title.trim(),
+        category: form.category,
         price: Number(form.price),
-        images: [{ url: imageUrl }]
+        description: form.description.trim(),
+        condition: form.condition,
+        year: form.year || 'Unknown',
+        brand: form.brand.trim(),
+        authenticityNotes: form.authenticityNotes.trim(),
+        location: {
+          city: form.city.trim(),
+          state: form.state.trim(),
+          country: 'India'
+        },
+        images
       }
 
       if (editingId) {
@@ -188,10 +369,16 @@ export default function Dashboard() {
         setNotice('Product added successfully.')
       }
 
+      clearImagePreviews()
+      setImageItems([])
       setModalOpen(false)
-      setImageFile(null)
+      setEditingId(null)
+
       await loadDashboard()
+
     } catch (err) {
+      console.error('Product save error:', err)
+
       setError(
         err.response?.data?.message ||
         err.message ||
@@ -202,6 +389,10 @@ export default function Dashboard() {
     }
   }
 
+  // ====================================
+  // DELETE PRODUCT
+  // ====================================
+
   async function deleteProduct(id) {
     const confirmed = window.confirm(
       'Are you sure you want to remove this product listing?'
@@ -209,48 +400,56 @@ export default function Dashboard() {
 
     if (!confirmed) return
 
+    setDeletingId(id)
+    setError('')
+    setNotice('')
+
     try {
       await api.delete(`/products/${id}`)
-      setNotice('Product listing removed.')
+
+      setNotice('Product listing removed successfully.')
+
       await loadDashboard()
+
     } catch (err) {
-      setError(err.response?.data?.message || 'Could not delete product.')
+      setError(
+        err.response?.data?.message ||
+        'Unable to remove product.'
+      )
+    } finally {
+      setDeletingId(null)
     }
   }
 
-  const stats = [
-    {
-      label: 'Active listings',
-      value: activeProducts.length,
-      icon: Package
-    },
-    {
-      label: 'Orders received',
-      value: orders.length,
-      icon: ShoppingBag
-    },
-    {
-      label: 'Sales this month',
-      value: money(monthlySales),
-      icon: IndianRupee
-    },
-    {
-      label: 'Unread messages',
-      value: unread,
-      icon: MessageCircle
-    }
-  ]
+  function closeModal() {
+    clearImagePreviews()
+    setImageItems([])
+    setModalOpen(false)
+    setEditingId(null)
+    setError('')
+  }
+
+  // ====================================
+  // DASHBOARD UI
+  // ====================================
 
   return (
     <section className="section-wrap page-section seller-dashboard">
 
-      <div className="seller-welcome">
+      {/* HEADER */}
+
+      <div className="seller-dashboard-header">
+
         <div>
           <div className="eyebrow">YOUR SPACE</div>
-          <h1>Seller <em>studio.</em></h1>
+
+          <h1>
+            Seller <em>studio.</em>
+          </h1>
+
           <p>
             Welcome{user?.name ? `, ${user.name}` : ''}.
-            Manage your collection and orders in one place.
+            {' '}Manage your collection and orders in one place.
           </p>
         </div>
 
@@ -258,31 +457,76 @@ export default function Dashboard() {
           className="button button-primary"
           onClick={openAddForm}
         >
-          <Plus size={17} /> Add new product
+          <Plus size={18}/>
+          Add new product
         </button>
+
       </div>
 
-      {error && !modalOpen && (
-        <div className="seller-alert seller-error">{error}</div>
-      )}
+      {/* NOTIFICATIONS */}
 
       {notice && (
-        <div className="seller-alert seller-success">{notice}</div>
+        <div className="dashboard-notice">
+          <CheckCircle2 size={17}/>
+          {notice}
+          <button onClick={() => setNotice('')}>
+            <X size={15}/>
+          </button>
+        </div>
       )}
 
-      <div className="seller-stats">
-        {stats.map(({ label, value, icon: Icon }) => (
-          <div className="seller-stat-card" key={label}>
-            <div className="seller-stat-icon"><Icon size={21}/></div>
-            <div>
-              <span>{label}</span>
-              <strong>{value}</strong>
-            </div>
+      {error && !modalOpen && (
+        <div className="dashboard-error">
+          <AlertCircle size={17}/>
+          {error}
+          <button onClick={() => setError('')}>
+            <X size={15}/>
+          </button>
+        </div>
+      )}
+
+      {/* STATISTICS */}
+
+      <div className="dashboard-stats">
+
+        <div className="dashboard-stat-card">
+          <div className="stat-icon"><Package/></div>
+          <div>
+            <span>Active listings</span>
+            <strong>{activeListings}</strong>
           </div>
-        ))}
+        </div>
+
+        <div className="dashboard-stat-card">
+          <div className="stat-icon"><ShoppingBag/></div>
+          <div>
+            <span>Orders received</span>
+            <strong>{orders.length}</strong>
+          </div>
+        </div>
+
+        <div className="dashboard-stat-card">
+          <div className="stat-icon"><IndianRupee/></div>
+          <div>
+            <span>Sales this month</span>
+            <strong>{money(salesThisMonth)}</strong>
+          </div>
+        </div>
+
+        <div className="dashboard-stat-card">
+          <div className="stat-icon"><MessageCircle/></div>
+          <div>
+            <span>Unread messages</span>
+            <strong>—</strong>
+          </div>
+        </div>
+
       </div>
 
-      <div className="seller-toolbar">
+      {/* TABS */}
+
+      <div className="seller-dashboard-tabs">
+
         <div className="seller-tabs">
           <button
             className={activeTab === 'listings' ? 'active' : ''}
@@ -299,301 +543,568 @@ export default function Dashboard() {
           </button>
         </div>
 
-        <button className="seller-refresh" onClick={loadDashboard}>
-          <RefreshCw size={15}/> Refresh
+        <button
+          className="dashboard-refresh"
+          onClick={loadDashboard}
+          disabled={loading}
+        >
+          <RefreshCw size={15} className={loading ? 'spin' : ''}/>
+          Refresh
         </button>
+
       </div>
 
-      {loading ? (
-        <div className="seller-loading">
-          <RefreshCw className="spin" size={25}/>
-          <p>Loading your seller studio...</p>
-        </div>
-      ) : activeTab === 'listings' ? (
-        <div className="seller-listings-section">
+      {/* MY LISTINGS */}
 
-          <div className="seller-listing-heading">
+      {activeTab === 'listings' && (
+
+        <div className="seller-collection">
+
+          <div className="seller-collection-heading">
+
             <div>
               <h2>Your collection</h2>
               <p>Manage products you have listed for sale.</p>
             </div>
 
-            <label className="seller-search">
+            <div className="seller-search">
               <Search size={16}/>
               <input
-                placeholder="Search your products..."
                 value={search}
                 onChange={e => setSearch(e.target.value)}
+                placeholder="Search your products..."
               />
-            </label>
+            </div>
+
           </div>
 
-          {!filteredProducts.length ? (
+          {loading ? (
+            <div className="seller-empty">
+              <RefreshCw className="spin" size={25}/>
+              <p>Loading your collection...</p>
+            </div>
+          ) : filteredProducts.length === 0 ? (
             <div className="seller-empty">
               <Package size={38}/>
-              <h3>No products found</h3>
-              <p>Add your first vintage product to start selling.</p>
-              <button className="button button-primary" onClick={openAddForm}>
-                <Plus size={16}/> Add a product
-              </button>
+              <h3>
+                {search ? 'No matching products' : 'Your collection is empty'}
+              </h3>
+              <p>
+                {search
+                  ? 'Try another product name or category.'
+                  : 'Start your seller journey by adding your first product.'}
+              </p>
+
+              {!search && (
+                <button
+                  className="button button-primary"
+                  onClick={openAddForm}
+                >
+                  <Plus size={17}/> Add your first product
+                </button>
+              )}
             </div>
           ) : (
-            <div className="seller-product-grid">
+
+            <div className="seller-listing-grid">
+
               {filteredProducts.map(product => (
-                <article className="seller-product-card" key={product._id}>
-                  <div className="seller-product-image">
-                    {imageOf(product) ? (
-                      <img src={imageOf(product)} alt={product.title}/>
+
+                <article className="seller-listing-card" key={product._id}>
+
+                  <div className="seller-listing-image">
+
+                    {product.images?.[0]?.url ? (
+                      <img
+                        src={product.images[0].url}
+                        alt={product.title}
+                      />
                     ) : (
-                      <Package size={35}/>
+                      <div className="seller-no-image">
+                        <ImagePlus size={35}/>
+                      </div>
                     )}
 
                     <span className={`listing-status ${product.status}`}>
                       {product.status}
                     </span>
+
+                    {product.images?.length > 1 && (
+                      <span className="listing-image-count">
+                        <ImagePlus size={12}/>
+                        {product.images.length}
+                      </span>
+                    )}
+
                   </div>
 
-                  <div className="seller-product-content">
-                    <span className="seller-product-category">
-                      {product.category}
-                    </span>
+                  <div className="seller-listing-info">
+
+                    <div className="seller-product-category">
+                      {product.category} · {product.condition}
+                    </div>
 
                     <h3>{product.title}</h3>
-                    <strong>{money(product.price)}</strong>
 
-                    <div className="seller-product-actions">
-                      <button onClick={() => openEditForm(product)}>
-                        <Pencil size={14}/> Edit
+                    <strong className="seller-product-price">
+                      {money(product.price)}
+                    </strong>
+
+                    <div className="seller-listing-meta">
+                      <span>
+                        <Eye size={13}/> {product.views || 0} views
+                      </span>
+                      <span>
+                        {formatDate(product.createdAt)}
+                      </span>
+                    </div>
+
+                    <div className="seller-listing-actions">
+
+                      <button
+                        className="button button-outline"
+                        onClick={() => openEditForm(product)}
+                      >
+                        <Pencil size={15}/> Edit
                       </button>
 
                       <button
-                        className="delete-action"
+                        className="seller-delete-button"
                         onClick={() => deleteProduct(product._id)}
+                        disabled={deletingId === product._id}
                       >
-                        <Trash2 size={14}/> Delete
+                        {deletingId === product._id
+                          ? <RefreshCw size={15} className="spin"/>
+                          : <Trash2 size={15}/>}
+                        Delete
                       </button>
+
                     </div>
+
                   </div>
+
                 </article>
+
               ))}
+
             </div>
+
           )}
+
         </div>
-      ) : (
-        <div className="seller-listings-section">
-          <div className="seller-listing-heading">
+
+      )}
+
+      {/* SELLER ORDERS */}
+
+      {activeTab === 'orders' && (
+
+        <div className="seller-orders-section">
+
+          <div className="seller-collection-heading">
             <div>
               <h2>Customer orders</h2>
-              <p>Orders containing products sold by you.</p>
+              <p>Orders containing products listed by you.</p>
             </div>
           </div>
 
-          {!orders.length ? (
+          {loading ? (
+            <div className="seller-empty">
+              Loading orders...
+            </div>
+          ) : orders.length === 0 ? (
             <div className="seller-empty">
               <ShoppingBag size={38}/>
-              <h3>No orders yet</h3>
-              <p>Your customer orders will appear here.</p>
+              <h3>No orders received yet.</h3>
+              <p>Customer purchases will appear here.</p>
             </div>
           ) : (
-            <div className="seller-orders">
+
+            <div className="seller-orders-list">
+
               {orders.map(order => (
+
                 <article className="seller-order-card" key={order._id}>
-                  <div className="seller-order-top">
+
+                  <div className="seller-order-header">
+
                     <div>
-                      <span>ORDER ID</span>
-                      <strong>#{order._id.slice(-8).toUpperCase()}</strong>
+                      <span>ORDER REFERENCE</span>
+                      <strong>
+                        #{order._id.slice(-8).toUpperCase()}
+                      </strong>
                     </div>
-                    <span className={`order-badge ${order.status}`}>
+
+                    <span className={`my-order-status ${order.status}`}>
                       {order.status}
                     </span>
+
                   </div>
 
                   <div className="seller-order-customer">
-                    <strong>{order.buyer?.name || 'Customer'}</strong>
-                    <span>{order.shippingAddress?.phone}</span>
-                    <span>
-                      {new Date(order.createdAt).toLocaleDateString('en-IN')}
-                    </span>
+                    <div>
+                      <span>Customer</span>
+                      <strong>
+                        {order.buyer?.name || 'Customer'}
+                      </strong>
+                      <small>{order.buyer?.email || ''}</small>
+                    </div>
+
+                    <div>
+                      <span>Order date</span>
+                      <strong>{formatDate(order.createdAt)}</strong>
+                    </div>
                   </div>
 
                   <div className="seller-order-items">
+
                     {order.items.map((item, index) => (
-                      <div key={`${item.product}-${index}`}>
-                        <span>{item.title} × {item.quantity}</span>
-                        <strong>{money(item.unitPrice * item.quantity)}</strong>
+
+                      <div
+                        className="seller-order-item"
+                        key={`${item.product}-${index}`}
+                      >
+
+                        {item.image && (
+                          <img src={item.image} alt={item.title}/>
+                        )}
+
+                        <div>
+                          <strong>{item.title}</strong>
+                          <span>Quantity: {item.quantity}</span>
+                        </div>
+
+                        <b>
+                          {money(item.unitPrice * item.quantity)}
+                        </b>
+
                       </div>
+
                     ))}
+
                   </div>
 
-                  <div className="seller-order-total">
-                    <span>Order status: {order.status}</span>
-                    <strong>
-                      {money(order.items.reduce(
-                        (sum, item) => sum + item.unitPrice * item.quantity, 0
-                      ))}
-                    </strong>
+                  <div className="seller-order-footer">
+                    <span>Order total</span>
+                    <strong>{money(order.total)}</strong>
                   </div>
+
                 </article>
+
               ))}
+
             </div>
+
           )}
+
         </div>
+
       )}
 
-      <div className="seller-bottom-links">
-        <Link to="/messages">
-          <MessageCircle size={17}/> Open messages
-        </Link>
-        <Link to="/shop">
-          <Eye size={17}/> View marketplace
-        </Link>
-      </div>
+      {/* ADD / EDIT PRODUCT MODAL */}
 
       {modalOpen && (
-        <div className="seller-modal-overlay">
-          <div className="seller-modal">
 
-            <div className="seller-modal-heading">
+        <div
+          className="seller-modal-overlay"
+          onMouseDown={e => {
+            if (e.target === e.currentTarget && !saving) {
+              closeModal()
+            }
+          }}
+        >
+
+          <div className="seller-product-modal">
+
+            <div className="seller-modal-header">
+
               <div>
                 <div className="eyebrow">
-                  {editingId ? 'UPDATE COLLECTION' : 'NEW LISTING'}
+                  SELLER STUDIO
                 </div>
-                <h2>{editingId ? 'Edit product' : 'Add a product'}</h2>
+
+                <h2>
+                  {editingId ? 'Edit your' : 'Add a new'}{' '}
+                  <em>product.</em>
+                </h2>
+
+                <p>
+                  Give your object the details it deserves.
+                </p>
               </div>
 
               <button
                 className="seller-modal-close"
-                onClick={() => setModalOpen(false)}
-                type="button"
+                onClick={closeModal}
+                disabled={saving}
               >
-                <X size={21}/>
+                <X size={20}/>
               </button>
+
             </div>
 
             <form onSubmit={saveProduct}>
-              <label className="seller-upload-area">
-                {imagePreview ? (
-                  <img src={imagePreview} alt="Product preview"/>
-                ) : (
-                  <>
-                    <Upload size={30}/>
-                    <strong>Upload product image</strong>
-                    <span>PNG, JPG or WEBP · Maximum 5 MB</span>
-                  </>
+
+              {/* IMAGE UPLOAD */}
+
+              <div className="seller-image-upload-section">
+
+                <div className="seller-image-heading">
+                  <strong>Product images</strong>
+                  <span>{imageItems.length}/3 images</span>
+                </div>
+
+                {imageItems.length < 3 && (
+
+                  <div
+                    className={`seller-upload-area ${isDragging ? 'dragging' : ''}`}
+                    onClick={() => fileRef.current?.click()}
+                    onDragOver={handleDragOver}
+                    onDragEnter={handleDragOver}
+                    onDragLeave={handleDragLeave}
+                    onDrop={handleDrop}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault()
+                        fileRef.current?.click()
+                      }
+                    }}
+                  >
+
+                    <input
+                      ref={fileRef}
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      multiple
+                      onChange={selectImages}
+                      hidden
+                    />
+
+                    <div className="upload-placeholder">
+                      <div className="upload-icon">
+                        <Upload size={27}/>
+                      </div>
+
+                      <strong>
+                        {isDragging
+                          ? 'Drop your images here'
+                          : 'Drag & drop product images'}
+                      </strong>
+
+                      <span>or click to browse files</span>
+
+                      <small>
+                        JPG, PNG, WEBP · Maximum 5 MB each
+                      </small>
+                    </div>
+
+                  </div>
+
                 )}
 
-                <input
-                  ref={fileRef}
-                  type="file"
-                  accept="image/*"
-                  onChange={selectImage}
-                />
-              </label>
+                {imageItems.length > 0 && (
+
+                  <div className="seller-image-preview-grid">
+
+                    {imageItems.map((item, index) => (
+
+                      <div
+                        className="seller-image-preview"
+                        key={item.url}
+                      >
+
+                        <img
+                          src={item.url}
+                          alt={`Product image ${index + 1}`}
+                        />
+
+                        {index === 0 && (
+                          <span className="main-image-label">
+                            Main image
+                          </span>
+                        )}
+
+                        <button
+                          type="button"
+                          className="remove-preview-image"
+                          onClick={() => removeImage(index)}
+                          aria-label={`Remove image ${index + 1}`}
+                        >
+                          <X size={15}/>
+                        </button>
+
+                      </div>
+
+                    ))}
+
+                  </div>
+
+                )}
+
+                {imageItems.length < 3 && (
+                  <p className="upload-help">
+                    You can add {3 - imageItems.length} more image(s).
+                  </p>
+                )}
+
+              </div>
+
+              {/* PRODUCT DETAILS */}
 
               <div className="seller-form-grid">
 
-                <label className="seller-full-field">
-                  Product name
+                <label className="seller-form-wide">
+                  Product name *
                   <input
                     required
                     maxLength={140}
                     value={form.title}
-                    onChange={e => setForm({
-                      ...form, title: e.target.value
-                    })}
-                    placeholder="e.g. Vintage film camera"
+                    onChange={e =>
+                      setForm({ ...form, title: e.target.value })
+                    }
+                    placeholder="e.g. Vintage Canon Film Camera"
                   />
                 </label>
 
                 <label>
-                  Category
+                  Category *
                   <select
+                    required
                     value={form.category}
-                    onChange={e => setForm({
-                      ...form, category: e.target.value
-                    })}
+                    onChange={e =>
+                      setForm({ ...form, category: e.target.value })
+                    }
                   >
                     {categories.map(category => (
-                      <option key={category}>{category}</option>
+                      <option key={category} value={category}>
+                        {category}
+                      </option>
                     ))}
                   </select>
                 </label>
 
                 <label>
-                  Price (₹)
+                  Price (₹) *
                   <input
                     type="number"
-                    min="0"
+                    min="1"
                     required
                     value={form.price}
-                    onChange={e => setForm({
-                      ...form, price: e.target.value
-                    })}
-                    placeholder="Enter price"
+                    onChange={e =>
+                      setForm({ ...form, price: e.target.value })
+                    }
+                    placeholder="8500"
                   />
                 </label>
 
                 <label>
-                  Condition
+                  Condition *
                   <select
+                    required
                     value={form.condition}
-                    onChange={e => setForm({
-                      ...form, condition: e.target.value
-                    })}
+                    onChange={e =>
+                      setForm({ ...form, condition: e.target.value })
+                    }
                   >
                     {conditions.map(condition => (
-                      <option key={condition}>{condition}</option>
+                      <option key={condition} value={condition}>
+                        {condition}
+                      </option>
                     ))}
                   </select>
+                </label>
+
+                <label>
+                  Brand
+                  <input
+                    value={form.brand}
+                    onChange={e =>
+                      setForm({ ...form, brand: e.target.value })
+                    }
+                    placeholder="Brand name"
+                  />
                 </label>
 
                 <label>
                   Year
                   <input
                     value={form.year}
-                    onChange={e => setForm({
-                      ...form, year: e.target.value
-                    })}
-                    placeholder="e.g. 1985"
+                    onChange={e =>
+                      setForm({ ...form, year: e.target.value })
+                    }
+                    placeholder="e.g. 1995"
                   />
                 </label>
 
-                <label className="seller-full-field">
-                  Brand
+                <label>
+                  City
                   <input
-                    value={form.brand}
-                    onChange={e => setForm({
-                      ...form, brand: e.target.value
-                    })}
-                    placeholder="Brand name (optional)"
+                    value={form.city}
+                    onChange={e =>
+                      setForm({ ...form, city: e.target.value })
+                    }
+                    placeholder="Tiruppur"
                   />
                 </label>
 
-                <label className="seller-full-field">
-                  Product description
+                <label>
+                  State
+                  <input
+                    value={form.state}
+                    onChange={e =>
+                      setForm({ ...form, state: e.target.value })
+                    }
+                    placeholder="Tamil Nadu"
+                  />
+                </label>
+
+                <label className="seller-form-wide">
+                  Product description *
                   <textarea
                     required
                     maxLength={5000}
-                    rows={5}
+                    rows={4}
                     value={form.description}
-                    onChange={e => setForm({
-                      ...form, description: e.target.value
-                    })}
-                    placeholder="Describe your product, history and details..."
+                    onChange={e =>
+                      setForm({ ...form, description: e.target.value })
+                    }
+                    placeholder="Describe the product, its history and features..."
+                  />
+                </label>
+
+                <label className="seller-form-wide">
+                  Authenticity notes (optional)
+                  <textarea
+                    rows={2}
+                    value={form.authenticityNotes}
+                    onChange={e =>
+                      setForm({
+                        ...form,
+                        authenticityNotes: e.target.value
+                      })
+                    }
+                    placeholder="Mention certificates, original parts or other details..."
                   />
                 </label>
 
               </div>
 
               {error && (
-                <div className="seller-alert seller-error">{error}</div>
+                <div className="auth-error">
+                  <AlertCircle size={16}/>
+                  {error}
+                </div>
               )}
 
-              <div className="seller-form-actions">
+              <div className="seller-modal-actions">
+
                 <button
                   type="button"
                   className="button button-outline"
-                  onClick={() => setModalOpen(false)}
+                  onClick={closeModal}
+                  disabled={saving}
                 >
                   Cancel
                 </button>
@@ -604,13 +1115,20 @@ export default function Dashboard() {
                   disabled={saving}
                 >
                   {saving
-                    ? 'Saving...'
-                    : editingId ? 'Update product' : 'Publish product'}
+                    ? 'Saving product...'
+                    : editingId
+                      ? 'Update product'
+                      : 'Publish product'}
                 </button>
+
               </div>
+
             </form>
+
           </div>
+
         </div>
+
       )}
 
     </section>

@@ -116,25 +116,31 @@ router.get('/mine', protect, async (req, res, next) => {
 })
 
 // Upload product image
+
 router.post(
-  '/upload-image',
+  '/upload-images',
   protect,
-  upload.single('image'),
+  upload.array('images', 3),
   async (req, res, next) => {
     try {
-      if (!req.file) {
-        return res.status(400).json({ message: 'Please select an image' })
+      if (!req.files || req.files.length === 0) {
+        return res.status(400).json({
+          message: 'Please select at least one image'
+        })
       }
 
-      const imageUrl =
-        `${req.protocol}://${req.get('host')}/uploads/${req.file.filename}`
+      const images = req.files.map(file => ({
+        url: `${req.protocol}://${req.get('host')}/uploads/${file.filename}`,
+        publicId: ''
+      }))
 
-      res.status(201).json({ url: imageUrl })
+      res.status(201).json({ images })
     } catch (error) {
       next(error)
     }
   }
 )
+
 
 // Get one product
 router.get('/:id', async (req, res, next) => {
